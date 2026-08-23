@@ -5,6 +5,7 @@ import '../constants.dart';
 import '../models/cart.dart';
 import '../services/cart_service.dart';
 import '../services/product_service.dart';
+import '../services/user_service.dart';
 import '../widgets/custom_text.dart';
 import 'details_screen.dart';
 
@@ -18,21 +19,25 @@ class CartScreen extends StatefulWidget {
 class _CartScreenState extends State<CartScreen> {
   late Future<Cart?> _cartFuture;
 
-  //  this one stores the current quantity of each product.
+  // this stores the current quantity of each product
   final Map<int, int> _quantities = {};
 
   @override
   void initState() {
     super.initState();
+    _cartFuture = _fetchUserCart();
+  }
 
-    // Getting only cart belonging to the selected user.
-    _cartFuture = CartService().getCartByUserId(cartUserId);
+  // This method fetches the cart for the currently authenticated user.
+  Future<Cart?> _fetchUserCart() async {
+    final userId = await UserService().getSavedUserId() ?? cartUserId;
+    return await CartService().getCartByUserId(userId);
   }
 
   Future<void> _refreshCart() async {
     setState(() {
       _quantities.clear();
-      _cartFuture = CartService().getCartByUserId(cartUserId);
+      _cartFuture = _fetchUserCart();
     });
 
     await _cartFuture;
