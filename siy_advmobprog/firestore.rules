@@ -1,0 +1,17 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Enhancement 2: if profiles are moved from local storage to Firestore,
+    // an authenticated user may access only the document named with their UID.
+    match /users/{userId} {
+      allow read, create, update, delete: if request.auth != null
+                                          && request.auth.uid == userId;
+    }
+
+    // Deny every collection that has not been explicitly protected above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

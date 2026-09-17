@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+
+import '../models/login_type.dart';
 import '../services/user_service.dart';
 import '../widgets/custom_text.dart';
+import 'signup_screen.dart';
 
 // Authentication is handled through UserService
 class SignInScreen extends StatefulWidget {
@@ -20,6 +23,7 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
+  LoginType _loginType = LoginType.dummyJson;
 
   @override
   void dispose() {
@@ -27,9 +31,10 @@ class _SignInScreenState extends State<SignInScreen> {
     _passwordController.dispose();
     super.dispose();
   }
-// this handles the login process, including validation and navigation
-  Future<void> _login() async {
 
+  //one form delegates to the selected auth provider through
+  //UserService instead of placing API/Firebase code in the screen.
+  Future<void> _login() async {
     FocusScope.of(context).unfocus();
 
     setState(() {
@@ -45,10 +50,14 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     try {
-      final username = _usernameController.text.trim();
-      final password = _passwordController.text.trim();
+      final identifier = _usernameController.text.trim();
+      final password = _passwordController.text;
 
-      await _userService.loginUser(username, password); // Authenticate via UserService
+      await _userService.signIn(
+        loginType: _loginType,
+        identifier: identifier,
+        password: password,
+      );
 
       if (!mounted) return;
 
@@ -67,7 +76,9 @@ class _SignInScreenState extends State<SignInScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(_errorMessage ?? 'Login failed. Please check credentials.'),
+          content: Text(
+            _errorMessage ?? 'Login failed. Please check credentials.',
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -112,19 +123,52 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: CustomText(
                       text: 'Sign in to continue shopping',
                       fontSize: 13.sp,
-                      color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: 0.7),
+                      color: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.color?.withValues(alpha: 0.7),
                     ),
                   ),
-                  SizedBox(height: 32.h),
+                  SizedBox(height: 24.h),
+                  // A segmented button to allow the user to select their preferred login method
+                  SegmentedButton<LoginType>(
+                    segments: LoginType.values
+                        .map(
+                          (type) => ButtonSegment<LoginType>(
+                            value: type,
+                            label: Text(type.label),
+                            icon: Icon(
+                              type == LoginType.dummyJson
+                                  ? Icons.data_object
+                                  : Icons.local_fire_department_outlined,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    selected: {_loginType},
+                    onSelectionChanged: _isLoading
+                        ? null
+                        : (selection) {
+                            setState(() {
+                              _loginType = selection.first;
+                              _usernameController.clear();
+                              _errorMessage = null;
+                            });
+                          },
+                  ),
+                  SizedBox(height: 24.h),
 
-                  if (_errorMessage != null) ...[ // Display error message if login fails
+                  if (_errorMessage != null) ...[
                     Container(
                       padding: EdgeInsets.all(12.r),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.3),
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.errorContainer.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(8.r),
                         border: Border.all(
-                          color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5),
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.error.withValues(alpha: 0.5),
                         ),
                       ),
                       child: Row(
@@ -148,19 +192,27 @@ class _SignInScreenState extends State<SignInScreen> {
                     SizedBox(height: 16.h),
                   ],
 
-                  CustomText( //username field
-                    text: 'Username',
+                  CustomText(
+                    text: _loginType.identifierLabel,
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w600,
                   ),
                   SizedBox(height: 6.h),
                   TextFormField(
                     controller: _usernameController,
-                    keyboardType: TextInputType.text,
+                    keyboardType: _loginType == LoginType.firebase
+                        ? TextInputType.emailAddress
+                        : TextInputType.text,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
-                      hintText: 'Enter your username',
-                      prefixIcon: const Icon(Icons.person_outline),
+                      hintText: _loginType == LoginType.firebase
+                          ? 'Enter your Firebase email'
+                          : 'Enter your DummyJSON username',
+                      prefixIcon: Icon(
+                        _loginType == LoginType.firebase
+                            ? Icons.email_outlined
+                            : Icons.person_outline,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
@@ -171,14 +223,20 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Username cannot be empty';
+                        return '${_loginType.identifierLabel} cannot be empty';
+                      }
+                      if (_loginType == LoginType.firebase &&
+                          !RegExp(
+                            r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                          ).hasMatch(value.trim())) {
+                        return 'Enter a valid email address';
                       }
                       return null;
                     },
                   ),
                   SizedBox(height: 18.h),
 
-                  CustomText( //password field
+                  CustomText(
                     text: 'Password',
                     fontSize: 14.sp,
                     fontWeight: FontWeight.w600,
@@ -194,7 +252,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
                         ),
                         onPressed: () {
                           setState(() {
@@ -245,6 +305,28 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ),
                   SizedBox(height: 24.h),
+                  //creat account
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text("Don't have an account?"),
+                      TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => SignUpScreen(
+                                      initialLoginType: _loginType,
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: const Text('Create account'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -254,4 +336,3 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 }
-

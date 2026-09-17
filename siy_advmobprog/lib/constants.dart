@@ -10,4 +10,3 @@ String get host {
 
 // changing value if wanted to display another cart
 const int cartUserId = 2;
-

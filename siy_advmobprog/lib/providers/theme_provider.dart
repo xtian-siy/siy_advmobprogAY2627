@@ -8,9 +8,7 @@ class ThemeProvider extends ChangeNotifier {
 
   ThemeData get lightTheme => ThemeData.light(useMaterial3: true).copyWith(
       );
-
   ThemeData get darkTheme => ThemeData.dark(useMaterial3: true).copyWith(
-
       );
 
   void toggleTheme() {

@@ -43,4 +43,3 @@ class CustomText extends StatelessWidget {
     );
   }
 }
-

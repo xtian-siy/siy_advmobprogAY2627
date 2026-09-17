@@ -9,7 +9,8 @@ import '../widgets/custom_text.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-//added logout functionality
+  //logging out from Settings signs out Firebase when used,
+  // clears DummyJSON/Firebase tokens, and returns to a fresh login route.
   Future<void> _logout(BuildContext context) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -35,15 +36,19 @@ class SettingsScreen extends StatelessWidget {
 
     if (confirm != true) return;
 
-    await UserService().logout();
-
-    if (!context.mounted) return;
-
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      '/signin',
-      (route) => false,
-    );
+    try {
+      await UserService().signOut();
+      if (!context.mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, '/signin', (route) => false);
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString()),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -78,7 +83,7 @@ class SettingsScreen extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
 
-                  //used switch toggle with the same rectangular design of search bar, 
+                  //used switch toggle with the same rectangular design of search bar,
                   //with the usage of theme provider to change it to dark mode and default mode for all parts of the app
                   Switch(
                     value: themeProvider.isDark,
@@ -135,4 +140,3 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
-

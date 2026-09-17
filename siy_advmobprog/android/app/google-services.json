@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "811754207673",
+    "project_id": "advmobprog-firebase-689b2",
+    "storage_bucket": "advmobprog-firebase-689b2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:811754207673:android:3a8d21a55ac46df7731e68",
+        "android_client_info": {
+          "package_name": "com.example.siy__advmobprog"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6moke7Nj-YyHNnEeEW3rGfVevf23KFNU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
