@@ -60,12 +60,17 @@ class _SignInScreenState extends State<SignInScreen> {
       );
 
       if (!mounted) return;
+      final profileSyncWarning = _userService.profileSyncWarning;
+      final messenger = ScaffoldMessenger.of(context);
 
       setState(() {
         _isLoading = false;
       });
 
       Navigator.pushReplacementNamed(context, '/home');
+      if (profileSyncWarning != null) {
+        messenger.showSnackBar(SnackBar(content: Text(profileSyncWarning)));
+      }
     } catch (e) {
       if (!mounted) return;
 

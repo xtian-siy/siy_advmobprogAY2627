@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart' as firestore;
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,10 +21,16 @@ class UserServiceException implements Exception {
 // Keeps DummyJSON and Firebase authentication behind one interface so the UI
 // only needs to select a [LoginType].
 class UserService {
-  UserService({firebase.FirebaseAuth? firebaseAuth})
-    : firebaseAuth = firebaseAuth ?? firebase.FirebaseAuth.instance;
+  UserService({
+    firebase.FirebaseAuth? firebaseAuth,
+    firestore.FirebaseFirestore? firebaseFirestore,
+  }) : firebaseAuth = firebaseAuth ?? firebase.FirebaseAuth.instance,
+       firebaseFirestore =
+           firebaseFirestore ?? firestore.FirebaseFirestore.instance;
 
   final firebase.FirebaseAuth firebaseAuth;
+  final firestore.FirebaseFirestore firebaseFirestore;
+  String? profileSyncWarning;
 
   firebase.User? get currentUser => firebaseAuth.currentUser;
 
@@ -41,6 +48,7 @@ class UserService {
       return User.fromJson(response);
     }
 
+    profileSyncWarning = null;
     try {
       final credential = await firebaseAuth.signInWithEmailAndPassword(
         email: identifier,
@@ -57,6 +65,7 @@ class UserService {
       final cachedProfile = await _readFirebaseProfile(firebaseUser.uid);
       final userData = await _firebaseUserData(firebaseUser, cachedProfile);
       await saveUserData(userData, loginType: LoginType.firebase);
+      await _trySaveFirebaseProfile(firebaseUser.uid, userData);
       return User.fromJson(userData);
     } on firebase.FirebaseAuthException catch (error) {
       throw UserServiceException(_firebaseMessage(error));
@@ -123,6 +132,7 @@ class UserService {
       return User.fromJson(responseData);
     }
 
+    profileSyncWarning = null;
     try {
       final credential = await firebaseAuth.createUserWithEmailAndPassword(
         email: emailAddress,
@@ -152,6 +162,7 @@ class UserService {
       await _cacheFirebaseProfile(refreshedUser.uid, profile);
       final userData = await _firebaseUserData(refreshedUser, profile);
       await saveUserData(userData, loginType: LoginType.firebase);
+      await _trySaveFirebaseProfile(refreshedUser.uid, userData);
       return User.fromJson(userData);
     } on firebase.FirebaseAuthException catch (error) {
       throw UserServiceException(_firebaseMessage(error));
@@ -173,6 +184,7 @@ class UserService {
       final cachedProfile = await _readFirebaseProfile(refreshedUser.uid);
       final userData = await _firebaseUserData(refreshedUser, cachedProfile);
       await saveUserData(userData, loginType: LoginType.firebase);
+      await _trySaveFirebaseProfile(refreshedUser.uid, userData);
       return userData;
     }
 
@@ -275,6 +287,11 @@ class UserService {
         final profile = await _readFirebaseProfile(firebaseUser.uid);
         profile['username'] = username;
         await _cacheFirebaseProfile(firebaseUser.uid, profile);
+        await _saveFirebaseProfile(firebaseUser.uid, {
+          ...profile,
+          'email': firebaseUser.email ?? '',
+          'image': firebaseUser.photoURL ?? '',
+        });
       } on firebase.FirebaseAuthException catch (error) {
         throw UserServiceException(_firebaseMessage(error));
       }
@@ -316,6 +333,10 @@ class UserService {
         );
         await firebaseUser.reauthenticateWithCredential(credential);
         final uid = firebaseUser.uid;
+        final batch = firebaseFirestore.batch();
+        batch.delete(firebaseFirestore.collection('Users').doc(uid));
+        batch.delete(firebaseFirestore.collection('chat_users').doc(uid));
+        await batch.commit();
         await firebaseUser.delete();
         await _removeFirebaseProfile(uid);
         await _clearLocalSession();
@@ -551,8 +572,7 @@ class UserService {
     };
   }
 
-
-//cache profile in firebase when offline
+  //cache profile in firebase when offline
   Future<void> _cacheFirebaseProfile(
     String uid,
     Map<String, dynamic> profile,
@@ -582,7 +602,21 @@ class UserService {
     );
   }
 
+// Reads the user's profile from Firebase, falling back to a cached version if offline
   Future<Map<String, dynamic>> _readFirebaseProfile(String uid) async {
+    try {
+      final users = firebaseFirestore.collection('Users');
+      final snapshot = await users.doc(uid).get();
+      final profile = snapshot.data();
+      if (profile != null) {
+        await _cacheFirebaseProfile(uid, profile);
+        return profile;
+      }
+    } on firestore.FirebaseException catch (error) {
+      _recordProfileSyncWarning(error);
+      // The local profile still lets authentication work while offline.
+    }
+
     final prefs = await SharedPreferences.getInstance();
     return {
       'username': prefs.getString('firebaseProfile:$uid:username') ?? '',
@@ -591,6 +625,59 @@ class UserService {
       'age': prefs.getInt('firebaseProfile:$uid:age') ?? 0,
       'phone': prefs.getString('firebaseProfile:$uid:phone') ?? '',
     };
+  }
+
+// Saves the user's profile to Firebase, merging it with existing data if necessary
+  Future<void> _saveFirebaseProfile(
+    String uid,
+    Map<String, dynamic> profile,
+  ) async {
+    final publicProfile = <String, dynamic>{
+      'uid': uid,
+      'username': profile['username']?.toString() ?? '',
+      'email': profile['email']?.toString() ?? '',
+      'firstName': profile['firstName']?.toString() ?? '',
+      'lastName': profile['lastName']?.toString() ?? '',
+      'image': profile['image']?.toString() ?? '',
+      'updatedAt': firestore.FieldValue.serverTimestamp(),
+    };
+    final privateProfile = <String, dynamic>{
+      ...publicProfile,
+      'age': profile['age'] is int
+          ? profile['age']
+          : int.tryParse(profile['age']?.toString() ?? '0') ?? 0,
+      'phone': profile['phone']?.toString() ?? '',
+    };
+    final batch = firebaseFirestore.batch();
+    batch.set(
+      firebaseFirestore.collection('Users').doc(uid),
+      privateProfile,
+      firestore.SetOptions(merge: true),
+    );
+    batch.set(
+      firebaseFirestore.collection('chat_users').doc(uid),
+      publicProfile,
+    );
+    await batch.commit();
+  }
+
+  // Attempts to save the user's profile to Firebase, catching any errors
+  Future<void> _trySaveFirebaseProfile(
+    String uid,
+    Map<String, dynamic> profile,
+  ) async {
+    try {
+      await _saveFirebaseProfile(uid, profile);
+    } on firestore.FirebaseException catch (error) {
+      _recordProfileSyncWarning(error);
+    }
+  }
+
+  // Records a warning about profile synchronization issues
+  void _recordProfileSyncWarning(firestore.FirebaseException error) {
+    profileSyncWarning = error.code == 'permission-denied'
+        ? 'Signed in, but chat is unavailable until the updated Firestore rules are published.'
+        : 'Signed in, but your chat profile could not sync. Check your connection and try again.';
   }
 
   Future<void> _removeFirebaseProfile(String uid) async {

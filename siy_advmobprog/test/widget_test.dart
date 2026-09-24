@@ -1,24 +1,25 @@
-// import 'package:flutter/material.dart';
-// import 'package:flutter_test/flutter_test.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:siy_advmobprog/models/message.dart';
 
-// import 'package:siy_advmobprog/main.dart';
+void main() {
+  test('message data keeps delivery and seen fields', () {
+    final timestamp = Timestamp.fromMillisecondsSinceEpoch(1234);
+    final message = MessageModel(
+      senderId: 'sender',
+      senderEmail: 'sender@example.com',
+      receiverId: 'receiver',
+      message: 'Hello',
+      timestamp: timestamp,
+      seenBy: const ['sender', 'receiver'],
+    );
 
-// /// Runs the widget test that verifies the counter screen responds to taps.
-// void main() {
-//   testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-//     // Build our app and trigger a frame.
-//     await tester.pumpWidget(const SiyAdvMobProg());
+    final restored = MessageModel.fromMap(message.toMap());
 
-//     // Verify that our counter starts at 0.
-//     expect(find.text('0'), findsOneWidget);
-//     expect(find.text('1'), findsNothing);
-
-//     // Tap the '+' icon and trigger a frame.
-//     await tester.tap(find.byIcon(Icons.add));
-//     await tester.pump();
-
-//     // Verify that our counter has incremented.
-//     expect(find.text('0'), findsNothing);
-//     expect(find.text('1'), findsOneWidget);
-//   });
-// }
+    expect(restored.senderId, 'sender');
+    expect(restored.receiverId, 'receiver');
+    expect(restored.message, 'Hello');
+    expect(restored.timestamp, timestamp);
+    expect(restored.seenBy, containsAll(<String>['sender', 'receiver']));
+  });
+}

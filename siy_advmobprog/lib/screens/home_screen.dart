@@ -174,9 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openChat() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Chat opened.')));
+    Navigator.pushNamed(context, '/chat');
   }
 
   @override

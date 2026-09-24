@@ -10,6 +10,7 @@ import 'firebase_options.dart';
 
 // screens
 import 'screens/home_screen.dart';
+import 'screens/chat_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/signin_screen.dart';
 import 'screens/signup_screen.dart';
@@ -51,6 +52,7 @@ class SiyAdvMobProg extends StatelessWidget {
               '/signin': (context) => const SignInScreen(),
               '/signup': (context) => const SignUpScreen(),
               '/home': (context) => const HomeScreen(),
+              '/chat': (context) => const ChatScreen(),
               '/settings': (context) => const SettingsScreen(),
             },
           );

@@ -73,6 +73,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       );
 
       if (!mounted) return;
+      final profileSyncWarning = _userService.profileSyncWarning;
       if (_loginType == LoginType.dummyJson) {
         await showDialog<void>(
           context: context,
@@ -94,7 +95,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
       }
 
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      if (profileSyncWarning != null) {
+        messenger.showSnackBar(SnackBar(content: Text(profileSyncWarning)));
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
